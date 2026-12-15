@@ -1,6 +1,5 @@
-import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions'
 import type { ChatRole } from '@/types'
-import { callModel } from '@/lib/ai/openai'
+import { callModel } from '@/lib/ai/agent'
 import { CHAT_FALLBACK, buildChatSystemPrompt } from '@/lib/ai/prompts'
 import type { QueryClass } from '@/lib/ai/classify'
 
@@ -33,54 +32,51 @@ export function ensureCitations(content: string, pageCount: number) {
   return { content: cleaned.replace(/[ \t]{2,}/g, ' ').trim(), pages: [...pages].sort((a, b) => a - b) }
 }
 
+export type KeyTermContext = { name: string; value: string | null; page: number | null }
+
+function buildMessage(params: {
+  contractType: string
+  contractText: string
+  pageCount: number
+  queryClass: QueryClass
+  keyTerms: KeyTermContext[]
+  history: HistoryMessage[]
+  message: string
+}) {
+  const terms = params.keyTerms
+    .filter((term) => term.value)
+    .map((term) => `- ${term.name}: ${term.value}${term.page ? ` [Page ${term.page}]` : ''}`)
+    .join('\n')
+  const history = params.history
+    .map((entry) => `${entry.role === 'user' ? 'User' : 'Assistant'}: ${entry.content}`)
+    .join('\n')
+
+  return [
+    `INSTRUCTIONS:\n${buildChatSystemPrompt(params.contractType, params.queryClass, params.pageCount)}`,
+    `CONTRACT TEXT:\n${params.contractText}`,
+    terms ? `KEY TERMS:\n${terms}` : '',
+    history ? `CONVERSATION SO FAR:\n${history}` : '',
+    `QUESTION: ${params.message}`,
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+}
+
 export async function runChat(params: {
   userId: string
   contractType: string
   contractText: string
   pageCount: number
   queryClass: QueryClass
+  keyTerms: KeyTermContext[]
   history: HistoryMessage[]
   message: string
 }): Promise<ChatResult> {
-  const messages: ChatCompletionMessageParam[] = [
-    { role: 'system', content: buildChatSystemPrompt(params.contractType, params.queryClass, params.pageCount) },
-    { role: 'user', content: `<contract>\n${params.contractText}\n</contract>` },
-    { role: 'assistant', content: 'Understood. I will answer only from this document.' },
-    ...params.history.map((entry) => ({ role: entry.role, content: entry.content }) as ChatCompletionMessageParam),
-    { role: 'user', content: params.message },
-  ]
-
-  const call = (msgs: ChatCompletionMessageParam[]) =>
-    callModel({
-      userId: params.userId,
-      messages: msgs,
-      temperature: 0.4,
-      maxTokens: 1000,
-      json: false,
-      timeoutMs: 15_000,
-      attempts: 2,
-    })
-
-  let reply = await call(messages)
-  let checked = ensureCitations(reply.content, params.pageCount)
-
-  if (checked.pages.length === 0 && !isFallback(checked.content)) {
-    // One corrective retry: the answer must cite pages or use the not-found reply.
-    reply = await call([
-      ...messages,
-      { role: 'assistant', content: reply.content },
-      {
-        role: 'user',
-        content: `Rewrite your answer so every claim from the contract ends with a [Page X] citation. If the document does not contain the answer, reply exactly: ${CHAT_FALLBACK}`,
-      },
-    ])
-    checked = ensureCitations(reply.content, params.pageCount)
-  }
+  // The agent only knows the contract if its text travels with every question.
+  const reply = await callModel({ text: buildMessage(params), timeoutMs: 50_000 })
+  const checked = ensureCitations(reply.response, params.pageCount)
 
   let content = checked.content
-  if (reply.truncated) {
-    content = `${content}\n\n(The answer was shortened. Ask a more specific question for more detail.)`
-  }
   if (!isFallback(content) && !/^based on the document/i.test(content)) {
     content = `Based on the document: ${content}`
   }

@@ -10,7 +10,7 @@ import { historyLimit, runChat } from '@/lib/ai/chat'
 import { MAX_CHAT_MESSAGES } from '@/lib/constants'
 
 export const runtime = 'nodejs'
-export const maxDuration = 30
+export const maxDuration = 60
 
 const MESSAGE_COLUMNS = 'id, role, content, cited_pages, created_at'
 
@@ -53,6 +53,17 @@ export async function POST(request: Request) {
       session = created
     }
 
+    const { data: termRows } = await supabase
+      .from('key_terms')
+      .select('term_name, original_value, edited_value, page_number')
+      .eq('contract_id', contract_id)
+      .order('sort_order')
+    const keyTerms = (termRows ?? []).map((row) => ({
+      name: row.term_name,
+      value: row.edited_value ?? row.original_value,
+      page: row.page_number,
+    }))
+
     const queryClass = classifyQuery(message)
     const result = await runChat({
       userId: user.id,
@@ -60,6 +71,7 @@ export async function POST(request: Request) {
       contractText: contract.contract_text,
       pageCount: contract.page_count,
       queryClass,
+      keyTerms,
       history: history.slice(-historyLimit()),
       message,
     })

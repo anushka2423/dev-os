@@ -1,0 +1,8 @@
+[build]
+  base = "contractiq"
+  command = "npm run build"
+  publish = ".next"
+
+# Serves the Next.js App Router (SSR, API routes, middleware) from Netlify Functions.
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
