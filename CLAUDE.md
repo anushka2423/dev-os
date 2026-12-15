@@ -1,12 +1,12 @@
 # Project Guide
 
-This project uses a structured, step-by-step workflow to go from a product idea to a fully built app. Three skills drive the process. Follow the stages in order and **never move to the next stage without explicit user approval**.
+This project uses a structured workflow to go from a product idea to a fully built app. Treat the stages below as internal milestones, not approval gates. When one prompt requests work spanning multiple stages, complete all requested stages in order and deliver the end result in the same run.
 
 ---
 
-## Core Rule: Always Wait for Approval
+## Core Rule: Complete the Requested Workflow
 
-After completing any stage, stop. Present what was produced. Ask the user if they are happy to proceed to the next stage. Do not move forward until they say yes.
+Do not stop for approval between stages or features. Continue through every stage needed to fulfill the prompt, using outputs from earlier stages as inputs to later ones. Ask a single, consolidated clarifying question only when a missing decision genuinely blocks implementation; otherwise use sensible defaults and state them in the final summary. Do not perform external or irreversible actions, such as deploying to production, unless the user explicitly requested them.
 
 ---
 
@@ -15,42 +15,39 @@ After completing any stage, stop. Present what was produced. Ask the user if the
 ### Stage 1 — Engineering Plan
 **Skill:** `/engineering-planner`
 **Input:** A PRD or product description from the user
-**Output:** `docs/engineering/engineering-doc.md` + `docs/engineering/implementation-specs.md`
+**Output:** `docs/engineering/hld.md` + `docs/engineering/lld.md`
 
 Transform the user's requirements into two documents:
-- `engineering-doc.md` — high-level architecture (stack, flows, DB design, API spec, folder structure)
-- `implementation-specs.md` — one detailed spec block per feature (user flow, DB schema, DB tasks, API routes, state management, component spec, design, edge cases)
+- `hld.md` — high-level design. Must include a dedicated **System Architecture** section (architecture diagram in Mermaid showing frontend, backend, database, AI/LLM, third-party services, and hosting; component responsibilities; request/data flow between layers; deployment architecture), plus stack, flows, database design, API spec, and folder structure
+- `lld.md` — low-level design with one detailed spec block per feature (user flow, DB schema, DB tasks, API routes, state management, component spec, design, and edge cases)
 
-Before generating, use `AskUserQuestion` to resolve any missing architectural decisions (auth strategy, database, LLM provider, user roles, etc.).
+Before generating, resolve only architectural decisions that genuinely block progress. If a reasonable default is available, use it and document the choice rather than pausing for approval.
 
-When done, show the user what was created and ask:
-> "Both engineering documents are ready in `docs/engineering/`. Review them and let me know when you're happy to move to Stage 2."
+Continue to Stage 2 when it is part of the user's request.
 
 ---
 
 ### Stage 2 — Implementation Specs
 **Skill:** `/implementation-specs`
-**Input:** `docs/engineering/engineering-doc.md` (from Stage 1)
+**Input:** `docs/engineering/hld.md` and `docs/engineering/lld.md` (from Stage 1)
 **Output:** `docs/specs/` — detailed spec files + `docs/specs/supabase-schema.sql` + `.env.example`
 
-Read the approved engineering plan and generate granular, runnable implementation specs. The LLM decides what spec files are needed based on the plan. Always includes:
+Read the HLD and LLD and generate granular, runnable implementation specs. The LLM decides what spec files are needed based on these documents. Always includes:
 - `docs/specs/supabase-schema.sql` — paste-and-run SQL for Supabase SQL Editor (tables, RLS policies, indexes, triggers)
 - `.env.example` — every environment variable the app needs, grouped by service
 
-When done, show the user what was created and ask:
-> "All implementation specs are in `docs/specs/`. The Supabase schema SQL is ready to run. Review the specs and let me know when you're ready for Stage 3."
+Continue to Stage 3 when it is part of the user's request.
 
 ---
 
 ### Stage 3 — Frontend Setup
 **Skill:** `/frontend-setup`
-**Input:** Approved specs from Stage 2
+**Input:** Specs from Stage 2
 **Output:** Scaffolded Next.js 14 (App Router) project with full folder structure
 
-Scaffold the Next.js project based on the folder structure and conventions defined in the specs. Ask the user where to create the project folder before writing any files.
+Scaffold the Next.js project based on the folder structure and conventions defined in the specs. Use the project folder given in the prompt or the current workspace; ask only if the destination is ambiguous in a way that could overwrite existing work.
 
-When done:
-> "Your Next.js app is scaffolded and running. Folder structure is in place. Let me know when you're ready to move to Stage 4 — Feature Implementation."
+Continue to Stage 4 when it is part of the user's request.
 
 ---
 
@@ -58,17 +55,11 @@ When done:
 **Input:** Spec files from `docs/specs/`
 **Process:** Build one feature at a time
 
-For each feature:
-1. Read the relevant spec file(s) from `docs/specs/`
-2. Tell the user which feature you are about to implement and what files will be created or changed
-3. Wait for their confirmation before writing any code
-4. Implement the feature
-5. Confirm it is done and ask which feature to build next
+For each requested feature, read its relevant spec file(s) from `docs/specs/` and implement it. Work through all requested features in the same run; do not ask for confirmation between features.
 
 > **Always apply `/design-system` when writing any frontend code.** All colors, spacing, typography, and component styles must come from the design system defined in `docs/design.md`.
 
-When all features are implemented, ask:
-> "All features are implemented. Ready to move to Stage 5 — Testing?"
+Continue to Stage 5 when it is part of the user's request.
 
 ---
 
@@ -82,8 +73,7 @@ For each implemented feature:
 3. Write E2E tests for critical user flows (auth, core feature paths)
 4. Run the full test suite and fix any failures before proceeding
 
-When all tests pass, ask:
-> "All tests are passing. Ready to move to Stage 6 — Deploy?"
+Run the relevant tests and fix failures before reporting the result. Continue to Stage 6 only if deployment is part of the user's request.
 
 ---
 
@@ -92,14 +82,12 @@ When all tests pass, ask:
 **Output:** Live production deployment
 
 Steps:
-1. Confirm environment variables are set in the deployment platform
-2. Run the production build locally to catch any build errors
-3. Deploy to the target platform (Vercel, Supabase, etc.)
-4. Smoke test the live deployment against critical flows
-5. Confirm the app is live and working
+1. Check that the required environment variables are configured; report missing values without exposing secrets.
+2. Run the production build locally to catch build errors.
+3. Deploy to the target platform (Vercel, Supabase, etc.) only when the user explicitly requested deployment.
+4. Smoke test the live deployment against critical flows.
 
-When deployed and verified, ask:
-> "App is live. Ready to move to Stage 7 — Security Fixes?"
+Continue to Stage 7 when it is part of the user's request and its prerequisites are available.
 
 ---
 
@@ -110,8 +98,7 @@ When deployed and verified, ask:
 
 Review all engineering and spec documents, audit the deployed app, identify every security surface, and implement all required security controls. Covers auth, protected routes, API validation, rate limiting, prompt injection protection, token limits, chat security, file upload security, environment variable protection, and audit logging.
 
-When done, show the user what was created and ask:
-> "Security fixes are complete. All controls are documented in `docs/security/security-plan.md` and the service files are ready in `src/lib/security/`."
+Complete the requested security work in the same run and summarize the resulting controls and files.
 
 ---
 
@@ -119,7 +106,7 @@ When done, show the user what was created and ask:
 
 | Skill | Command | What it does |
 |---|---|---|
-| Engineering Planner | `/engineering-planner` | PRD → `docs/engineering/engineering-doc.md` + `docs/engineering/implementation-specs.md` |
+| Engineering Planner | `/engineering-planner` | PRD → `docs/engineering/hld.md` + `docs/engineering/lld.md` |
 | Implementation Specs | `/implementation-specs` | Engineering docs → granular spec files + `supabase-schema.sql` + `.env.example` |
 | Frontend Setup | `/frontend-setup` | Scaffolds a Next.js 14 App Router project |
 | Design System | `/design-system` | Enforces brand colors, typography, spacing, and component styles on all UI code |
@@ -131,8 +118,8 @@ When done, show the user what was created and ask:
 
 | File | Created by | Purpose |
 |---|---|---|
-| `docs/engineering/engineering-doc.md` | `/engineering-planner` | High-level architecture, flows, DB design, API spec |
-| `docs/engineering/implementation-specs.md` | `/engineering-planner` | Per-feature specs (flow, DB, API, component, edge cases) |
+| `docs/engineering/hld.md` | `/engineering-planner` | High-level design: architecture, flows, DB design, API spec |
+| `docs/engineering/lld.md` | `/engineering-planner` | Low-level design: per-feature flows, DB, API, components, and edge cases |
 | `docs/specs/*.md` | `/implementation-specs` | Additional granular specs derived from the engineering docs |
 | `docs/specs/supabase-schema.sql` | `/implementation-specs` | Run this in Supabase SQL Editor to create all tables |
 | `.env.example` | `/implementation-specs` | All environment variables — copy to `.env.local` and fill in values |
@@ -142,7 +129,8 @@ When done, show the user what was created and ask:
 
 ## Key Constraints
 
-- **Never skip a stage.** Each stage depends on the output of the previous one.
-- **Never proceed without user approval.** After every stage, stop and wait.
-- **Never assume missing decisions.** Use `AskUserQuestion` when something is unclear.
-- **Never write code before the specs exist.** Implementation only starts after Stage 2 is approved.
+- **Preserve stage order and dependencies** when the requested work spans multiple stages; stages are not approval gates.
+- **Do not request approval after each stage or feature.** Complete the requested workflow and provide one concise end-of-run summary.
+- **Use sensible, documented defaults** for non-blocking missing decisions; ask only when the answer is necessary to proceed safely or correctly.
+- **Never write feature code before the required specs exist.** Generate missing prerequisite specs as part of the same requested workflow, then continue.
+- **Do not deploy or perform other external, irreversible actions unless explicitly requested.**
