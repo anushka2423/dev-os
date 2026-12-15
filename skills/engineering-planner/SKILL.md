@@ -4,7 +4,19 @@ description: >
    Transforms a PRD, product brief, feature request, or project description into a comprehensive Engineering Document (High-Level Design). Trigger when a user asks to create an engineering document, engineering doc, HLD, system architecture, technical design, or wants to convert requirements into a technical plan. The output defines the application architecture, technology stack, core components,data flow, APIs, database design, integrations, security considerations,deployment approach, and implementation roadmap before development begins. The output is two markdown files: `docs/engineering/hld.md` (high-level design, including the system architecture) and `docs/engineering/lld.md` (per-feature low-level design).
 ---
 
-**Frontend:** Next.js (fixed — do not ask about frontend framework).
+## Fixed decisions (do not ask, do not deviate)
+
+Read `CLAUDE.md` first. The stack, conventions and `contractiq/` folder layout defined there are already decided:
+
+- Next.js 14 App Router + TypeScript + Tailwind, **no `src/` directory**, all code inside `contractiq/`
+- Supabase (Postgres, Auth, Storage) with Row Level Security; Supabase email + password auth
+- OpenAI GPT-4o called server-side from Next.js API routes (no separate backend, no Edge Functions)
+- Netlify hosting; canonical env var names from `CLAUDE.md`
+- The design system is `docs/design.md`
+
+Where the PRD's technical section says something different (for example React SPA or Edge Functions), follow `CLAUDE.md` and note the difference in an "Architecture decisions" list inside `hld.md`.
+
+Ignore any existing files in `docs/engineering/`; always regenerate both documents from the PRD.
 
 ---
 
@@ -42,7 +54,7 @@ Write this file with these sections in order:
 9. **AI Architecture** *(only if AI features exist)* — LLM provider, model, prompt strategy, context/memory, token limits, rate limiting, cost controls, fallback
 10. **API Specification** — per endpoint: method, path, purpose, auth required, request schema, response schema, validation rules, error responses
 11. **Feature Breakdown** — Phase 1 (MVP), Phase 2, Phase 3 — each with: feature description, acceptance criteria, dependencies
-12. **Folder Structure** — production-ready directory layout with purpose annotations
+12. **Folder Structure** — the `contractiq/` layout from `CLAUDE.md`, extended with every route, component, lib file and API route the features need, each annotated with its purpose (no `src/`)
 13. **Naming Conventions** — files, folders, components, hooks, services, APIs, DB tables, env vars, config files — with examples
 14. **Testing Strategy** — unit, integration, and E2E with recommended frameworks and coverage targets
 15. **Specs to Implementation Mapping** — for each spec, list the corresponding implementation files and the full flow from spec to code
