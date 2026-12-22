@@ -35,7 +35,6 @@ export function ContractViewer({ contractId, hasPdf, pages, target }: Props) {
   const [url, setUrl] = useState<string | null>(null)
   const [urlLoading, setUrlLoading] = useState(hasPdf)
   const [urlError, setUrlError] = useState<string | null>(null)
-  const [pdfPage, setPdfPage] = useState(1)
   const textRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -70,7 +69,6 @@ export function ContractViewer({ contractId, hasPdf, pages, target }: Props) {
   // Both views react to the same navigation target (page chips, "Why?" and chat citations).
   useEffect(() => {
     if (!target) return
-    setPdfPage(target.page)
     if (mode !== 'text') return
     const container = textRef.current
     const section = container?.querySelector<HTMLElement>(`#page-${target.page}`)
@@ -136,9 +134,11 @@ export function ContractViewer({ contractId, hasPdf, pages, target }: Props) {
               <Skeleton className="h-96 w-full" />
             </div>
           ) : url ? (
+            // PDF viewers ignore a #page change on a loaded document, so each navigation remounts the frame.
             <iframe
+              key={target?.nonce ?? 0}
               title="Contract PDF"
-              src={`${url}#page=${pdfPage}`}
+              src={`${url}#page=${target?.page ?? 1}`}
               className="h-full w-full border-0 bg-surface-card"
             />
           ) : null
